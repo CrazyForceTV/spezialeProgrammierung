@@ -1,0 +1,156 @@
+# Default-Deny + explizite Erlaubnisse fuer Service-zu-Service-Traffic.
+# Annahme: Deployment im Default-Namespace; bei eigenem Namespace die
+# `namespaceSelector`-Bloecke entsprechend anpassen.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+---
+# data-service: erreichbar nur vom ai-service und vom frontend-Pod
+# (BFF-Pattern: der Browser spricht nie direkt mit dem Data Service).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-data-service
+spec:
+  podSelector:
+    matchLabels:
+      app: data-service
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ai-service
+        - podSelector:
+            matchLabels:
+              app: frontend
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+# ai-service: erreichbar nur vom frontend-Pod (BFF-Pattern, kein
+# direkter Browser-Zugriff).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ai-service
+spec:
+  podSelector:
+    matchLabels:
+      app: ai-service
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: frontend
+      ports:
+        - protocol: TCP
+          port: 8001
+---
+# frontend: vom Ingress-Controller erreichbar. Selector trifft die
+# uebliche ingress-nginx-Installation (Namespace `ingress-nginx`).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend
+spec:
+  podSelector:
+    matchLabels:
+      app: frontend
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 3000
+---
+# Default-Deny fuer Egress: kein Pod telefoniert ohne explizite Erlaubnis.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+---
+# DNS-Aufloesung (kube-dns / CoreDNS) fuer alle Pods. Ohne das funktionieren
+# Service-Namen wie `data-service` nicht — also unbedingt vor allen anderen
+# Egress-Regeln zulassen.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# ai-service darf den data-service intern und OpenAI extern (Port 443)
+# erreichen. FQDN-basiertes Filtern (api.openai.com) unterstuetzen die
+# meisten CNIs ohne Erweiterung nicht — daher Port-basiert.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ai-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: ai-service
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: data-service
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to: []
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# frontend darf den data-service und den ai-service intern erreichen
+# (BFF-Pattern: server/api/* proxied auf die beiden Backend-Services).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: frontend
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: data-service
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - podSelector:
+            matchLabels:
+              app: ai-service
+      ports:
+        - protocol: TCP
+          port: 8001

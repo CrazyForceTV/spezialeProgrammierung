@@ -1,0 +1,18 @@
+# Secrets — Kustomize generiert das K8s-Secret zur Apply-Zeit aus dieser Datei.
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Node / Nuxt
+node_modules/
+.nuxt/
+.output/
+.data/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.claude

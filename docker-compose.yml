@@ -1,0 +1,55 @@
+services:
+  data-service:
+    build: ./data-service
+    # Kein Host-Port-Mapping: data-service ist nur ueber das interne Docker-
+    # Netzwerk erreichbar. Das Frontend proxied alle Aufrufe (BFF-Pattern).
+    expose:
+      - "8000"
+    environment:
+      ALLOWED_ORIGINS: "http://frontend:3000"
+    volumes:
+      # CSV als read-only Volume — Datenupdates ohne Image-Rebuild.
+      - ./data:/app/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  ai-service:
+    build: ./ai-service
+    # Kein Host-Port-Mapping (siehe data-service).
+    expose:
+      - "8001"
+    environment:
+      DATA_SERVICE_URL: "http://data-service:8000"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o-mini}"
+      ALLOWED_ORIGINS: "http://frontend:3000"
+    depends_on:
+      data-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    build: ./frontend
+    ports:
+      # Host-Port aus .env (LOCAL_PORT, Default 3000) -> Container-Port 3000.
+      # Frontend ist der einzige Service, der nach aussen exponiert wird.
+      - "${LOCAL_PORT:-3000}:3000"
+    environment:
+      # Browser ruft /api/data und /api/ai am selben Origin auf.
+      NUXT_PUBLIC_DATA_API: "/api/data"
+      NUXT_PUBLIC_AI_API: "/api/ai"
+      # Server-side: interne Compose-DNS-Namen fuer den BFF-Proxy.
+      NUXT_DATA_SERVICE_URL: "http://data-service:8000"
+      NUXT_AI_SERVICE_URL: "http://ai-service:8001"
+    depends_on:
+      data-service:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy

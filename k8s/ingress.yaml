@@ -1,0 +1,24 @@
+# Ingress exponiert ausschliesslich das Frontend nach aussen. Die API-Aufrufe
+# /api/data/* und /api/ai/* werden vom Nuxt-Server (server/api/...) intern an
+# die Cluster-Services data-service:8000 und ai-service:8001 weitergeleitet
+# (BFF-Pattern). Damit sind die beiden Backend-Services nur ueber den Frontend-
+# Pod erreichbar.
+#
+# Annahme: ingress-nginx ist installiert. Fuer Docker Desktop / kind:
+#   kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.11.3/deploy/static/provider/cloud/deploy.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cold-drinks
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 3000

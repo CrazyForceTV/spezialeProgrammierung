@@ -1,0 +1,13 @@
+# Interne Service-URLs und Laufzeit-Konfiguration der Services.
+# OPENAI_API_KEY und OPENAI_MODEL liegen im Secret "ai-secret" (per
+# Kustomize aus der Repo-Root-Datei .env generiert).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  # ai-service erreicht data-service ueber den cluster-internen DNS-Namen.
+  DATA_SERVICE_URL: "http://data-service:8000"
+  # CORS: nur das Frontend (Cluster-DNS bzw. Ingress-Host) darf rufen.
+  # Bei eigenem Host hier ergaenzen, z. B. "https://cold-drinks.example.com".
+  ALLOWED_ORIGINS: "http://localhost,http://frontend:3000"

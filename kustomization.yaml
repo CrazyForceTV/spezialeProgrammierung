@@ -1,0 +1,27 @@
+# Kustomize-Einstieg fuer das Deployment.
+# Apply mit:  kubectl apply -k .
+#
+# Liegt in der Repo-Root, weil der secretGenerator die .env (ebenfalls Root)
+# referenziert. Kustomize verbietet aus Sicherheitsgruenden Pfade ausserhalb
+# des Kustomize-Verzeichnisses, daher kann die kustomization nicht in k8s/
+# liegen, solange .env die einzige Quelle bleiben soll.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - k8s/configmap.yaml
+  - k8s/data-service.yaml
+  - k8s/ai-service.yaml
+  - k8s/frontend.yaml
+  - k8s/ingress.yaml
+  - k8s/network-policy.yaml
+
+secretGenerator:
+  - name: ai-secret
+    envs:
+      - .env
+
+generatorOptions:
+  # ai-service.yaml referenziert den Secret per festem Namen "ai-secret" —
+  # Kustomize haengt sonst einen Content-Hash als Suffix an.
+  disableNameSuffixHash: true

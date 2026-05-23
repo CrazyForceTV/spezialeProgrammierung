@@ -1,0 +1,11 @@
+node_modules
+.nuxt
+.output
+.data
+.git
+.gitignore
+tests/
+vitest.config.ts
+*.md
+.env
+.env.*
